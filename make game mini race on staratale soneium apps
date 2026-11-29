@@ -1,0 +1,77 @@
+
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
+
+contract MiniRace {
+
+    address public owner;
+    uint256 public raceCounter;
+    uint256 public entryFee = 0.001 ether;
+
+    struct Race {
+        uint256 id;
+        address winner;
+        uint256 prize;
+        bool completed;
+    }
+
+    mapping(uint256 => Race) public races;
+    mapping(address => uint256) public wins;
+    mapping(address => uint256) public totalRaces;
+
+    event RaceCreated(uint256 raceId);
+    event PlayerJoined(uint256 raceId, address player);
+    event RaceFinished(uint256 raceId, address winner, uint256 prize);
+
+    constructor() {
+        owner = msg.sender;
+    }
+
+    function createRace() external {
+        raceCounter++;
+
+        races[raceCounter] = Race({
+            id: raceCounter,
+            winner: address(0),
+            prize: 0,
+            completed: false
+        });
+
+        emit RaceCreated(raceCounter);
+    }
+
+    function joinRace(uint256 raceId) external payable {
+        require(msg.value == entryFee, "Incorrect entry fee");
+        require(!races[raceId].completed, "Race completed");
+        require(raceId > 0 && raceId <= raceCounter, "Invalid race");
+
+        emit PlayerJoined(raceId, msg.sender);
+        totalRaces[msg.sender]++;
+    }
+
+    function finishRace(
+        uint256 raceId,
+        address winner,
+        uint256 prize
+    ) external {
+        require(msg.sender == owner, "Only owner");
+        require(!races[raceId].completed, "Already completed");
+        require(winner != address(0), "Invalid winner");
+
+        races[raceId].winner = winner;
+        races[raceId].prize = prize;
+        races[raceId].completed = true;
+
+        wins[winner]++;
+
+        (bool success, ) = payable(winner).call{value: prize}("");
+        require(success, "Payment failed");
+
+        emit RaceFinished(raceId, winner, prize);
+    }
+
+    function setEntryFee(uint256 fee) external {
+        require(msg.sender == owner, "Only owner");
+        entryFee = fee;
+    }
+}
